@@ -1,0 +1,6 @@
+*.pickle2 binary
+resources/full/*.txt -text
+*.sh text eol=lf
+*.nf text eol=lf
+*.py text eol=lf
+*.R text eol=lf

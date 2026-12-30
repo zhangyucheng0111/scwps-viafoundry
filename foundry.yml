@@ -1,0 +1,35 @@
+reports:
+  "**/qc_steps.html":
+    display: "QC steps · 全部及分 PCR 样本"
+  "**/umi_qc/umi_qc.html":
+    display: "UMI 阈值比较 · 细胞数与基因分布"
+  "**/extended_qc/scwps_qc.html":
+    display: "scWPS · Barcode、比对和细胞质控"
+  "**/multiqc/multiqc_report.html":
+    display: "MultiQC · 测序与比对"
+  "**/QC_pipeline_steps_readable/step_read_summary_total.tsv":
+    display: "Read retention by step"
+  "**/QC_pipeline_steps_readable/step_read_summary.tsv":
+    display: "Read retention by PCR sample"
+  "**/QC_pipeline_steps_readable/gene_count_category_summary.tsv":
+    display: "Gene assignment"
+  "**/umi_qc/UMI_cutoffs.tsv":
+    display: "UMI 阈值统计"
+  "**/umi_qc/UMI_by_PCR.tsv":
+    display: "UMI 阈值统计 · PCR"
+  "**/extended_qc/sample_metrics.tsv":
+    display: "PCR 质控指标"
+  "**/multiqc/source_coverage.tsv":
+    display: "MultiQC 来源核查"
+  "**/doublets/doublet_summary.tsv":
+    display: "scDblFinder · 去除前后"
+  "**/cluster/cluster_summary.tsv":
+    display: "Leiden · 各分辨率簇数"
+  "**/singler/singleR_tissue_summary.tsv":
+    display: "SingleR · 组织注释"
+  "**/leiden_r1_0_umap.pdf":
+    display: "UMAP · Leiden 1.0"
+  "**/tissue_umap.pdf":
+    display: "UMAP · SingleR 组织标签"
+  "**/umi_qc/umi_distributions.pdf":
+    display: "各 UMI 阈值的细胞数分布图"
