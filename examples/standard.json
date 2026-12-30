@@ -1,0 +1,6 @@
+{
+  "reads": "/data/run/fastq",
+  "QC_mode": "standard",
+  "UMI_cutoffs": "0,250,500",
+  "downstream": "metrics"
+}

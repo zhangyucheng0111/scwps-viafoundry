@@ -5,6 +5,16 @@ include { CHECK_MATRIX; DOWNSTREAM } from './modules/downstream'
 
 // Only validated scalars enter shell commands. Stage all user-selected files.
 def settings() {
+    // ViaFoundry derives field labels from the parameter keys, ignoring property titles.
+    // Preserve the original CLI spellings and keys in the per-run parameters.json.
+    def requested = new LinkedHashMap(params)
+    def formKeys = [read1:'R1', read2:'R2', rt_barcode:'RT_barcode', qc_mode:'QC_mode',
+                    umi_cutoffs:'UMI_cutoffs', umi_min:'UMI_min', mapq:'MAPQ', gtf:'GTF',
+                    star_index:'STAR_index', star_threads:'STAR_threads', star_order:'STAR_order',
+                    star_max_mismatches:'STAR_max_mismatches', star_multimap:'STAR_multimap']
+    formKeys.each { original, current ->
+        if (!requested.containsKey(original)) requested[original] = requested[current]
+    }
     def result = [launch_dir: launchDir.toString()]
     def home = System.getenv('SCWPS_HOME') ?: (System.getenv('HOME') + '/.local/share/scwps-viafoundry')
     result.runtime_dir = file(home, glob:false).toString()
@@ -14,40 +24,34 @@ def settings() {
                   umi_min:[0,999999999], analysis_workers:[1,16],
                   mismatch:[0,2], cutoff:[1,1000000000], count_workers:[1,64]]
     limits.each { name, bounds ->
-        def text = params[name].toString()
+        def text = requested[name].toString()
         if (!text.isInteger() || !(text.toInteger() in bounds[0]..bounds[1]))
-            error "Invalid --${name}, expected an integer in ${bounds}"
+            error "Invalid --${formKeys[name] ?: name}, expected an integer in ${bounds}"
         result[name] = text.toInteger()
     }
-    if (!(params.adapter.toString() ==~ /[ACGTN]+/)) error 'Expected a DNA adapter (ACGTN)'
-    result.adapter = params.adapter.toString()
-    if (!(params.star_order in ['Paired', 'PairedKeepInputOrder'])) error 'Unsupported STAR output order'
-    result.star_order = params.star_order
-    if (!(params.qc_mode in ['legacy','standard','full'])) error 'Invalid --qc_mode'
-    result.qc_mode = params.qc_mode
-    if (!(params.check_only.toString() in ['true', 'false'])) error 'Invalid --check_only'
-    result.check_only = params.check_only.toString() == 'true'
+    if (!(requested.adapter.toString() ==~ /[ACGTN]+/)) error 'Expected a DNA adapter (ACGTN)'
+    result.adapter = requested.adapter.toString()
+    if (!(requested.star_order in ['Paired', 'PairedKeepInputOrder'])) error 'Unsupported STAR output order'
+    result.star_order = requested.star_order
+    if (!(requested.qc_mode in ['legacy','standard','full'])) error 'Invalid --QC_mode'
+    result.qc_mode = requested.qc_mode
+    if (!(requested.check_only.toString() in ['true', 'false'])) error 'Invalid --check_only'
+    result.check_only = requested.check_only.toString() == 'true'
     ['reads', 'read1', 'read2', 'rt_barcode', 'ligation_barcode','matrix_input'].each { key ->
-        result[key] = params[key]?.toString()?.trim() ?: null
+        result[key] = requested[key]?.toString()?.trim() ?: null
     }
-    if (!(params.demo.toString() in ['true','false'])) error 'Invalid --demo'
-    result.demo = params.demo.toString() == 'true'
-    if (result.demo) {
-        if (['reads','read1','read2','matrix_input','rt_barcode','ligation_barcode'].any { result[it] })
-            error 'Uncheck demo before providing FASTQ, barcode or matrix inputs.'
-        result.reads = file("${result.runtime_dir}/demo", glob:false, checkIfExists:true).toString()
-    }
-    if (!(params.downstream in ['metrics','filter','doublets','cluster','singler'])) error 'Invalid --downstream'
-    result.downstream = params.downstream
-    def thresholds = params.umi_cutoffs.toString().replace('，',',').split(',', -1).collect { it.trim() }
-    if (!thresholds.every { it ==~ /[0-9]{1,9}/ }) error 'Use nonnegative --umi_cutoffs like 0,250,500'
+    if (requested.downstream == 'SingleR') requested.downstream = 'singler'
+    if (!(requested.downstream in ['metrics','filter','doublets','cluster','singler'])) error 'Invalid --downstream'
+    result.downstream = requested.downstream
+    def thresholds = requested.umi_cutoffs.toString().replace('\uFF0C',',').split(',', -1).collect { it.trim() }
+    if (!thresholds.every { it ==~ /[0-9]{1,9}/ }) error 'Use nonnegative --UMI_cutoffs like 0,250,500'
     result.umi_cutoffs = thresholds.collect { it.toInteger() }.unique().sort().join(',')
-    def rate = params.doublet_rate.toString().trim()
+    def rate = requested.doublet_rate.toString().trim()
     if (!(rate ==~ /0?\.[0-9]+/) || rate.toDouble() <= 0 || rate.toDouble() >= 1)
         error 'Expected 0 < --doublet_rate < 1, e.g. 0.10'
     result.doublet_rate = rate
     if (result.qc_mode == 'legacy' && (result.downstream != 'metrics' || result.matrix_input))
-        error 'Use qc_mode standard or full for UMI and downstream analysis'
+        error 'Set QC Mode to standard or full for UMI and downstream analysis'
     if (result.qc_mode != 'legacy')
         result.ribosomal_genes = file('/data/resource/files/ribosomalGenes.txt',checkIfExists:true).toString()
     if (result.downstream == 'singler') {
@@ -66,13 +70,16 @@ def settings() {
         }
         return result
     }
-    result.star_index = file(params.star_index, glob:false, checkIfExists:true).toString()
-    result.gtf = file(params.gtf, glob:false, checkIfExists:true).toString()
+    if (result.reads ? (result.read1 || result.read2) : !(result.read1 && result.read2))
+        error 'Provide a FASTQ directory or pattern, a paired R1 and R2, or an existing scWPS matrix.'
+    result.star_index = file(requested.star_index, glob:false, checkIfExists:true).toString()
+    result.gtf = file(requested.gtf, glob:false, checkIfExists:true).toString()
     if (!result.gtf.endsWith('.gtf.gz')) error 'Expected a .gtf.gz file'
     return result
 }
 
 process CHECK_INPUTS {
+    tag 'Validate paired FASTQ files'
     cache false
     publishDir "${params.outdir}/input", mode:'copy', overwrite:true, failOnError:true
 
@@ -121,6 +128,7 @@ process CHECK_INPUTS {
 }
 
 process BARCODES {
+    tag 'Prepare RT and ligation barcode lookups'
     cache 'deep'
     publishDir "${params.outdir}/input", mode:'copy', overwrite:true, failOnError:true
 
@@ -140,7 +148,7 @@ process BARCODES {
 }
 
 process ATTACH {
-    tag "$sid"
+    tag "Attach barcodes and UMIs to R2 · $sid"
     input:
     tuple val(sid), path('raw.R1'), path('raw.R2')
     path barcodes
@@ -158,7 +166,7 @@ process ATTACH {
 }
 
 process TRIM {
-    tag "$sid"
+    tag "Trim Galore · $sid"
     publishDir "${params.outdir}/output/trimmed_fastq", mode:'copy', overwrite:true, pattern:'*report.txt'
     input:
     tuple val(sid), path(tagged)
@@ -180,7 +188,7 @@ process TRIM {
 }
 
 process MAP_STAR {
-    tag "$sid"
+    tag "STAR alignment · $sid"
     cpus { threads }
     maxForks 2
     memory '12 GB'
@@ -207,7 +215,7 @@ process MAP_STAR {
 }
 
 process FILTER_SORT {
-    tag "$sid"
+    tag "SAMtools filtering and sorting · $sid"
     cpus { threads + 2 }
     memory { (threads + 4).GB }
     maxForks 3
@@ -226,7 +234,7 @@ process FILTER_SORT {
 }
 
 process DEDUP {
-    tag "$sid"
+    tag "UMI deduplication · $sid"
     input:
     tuple val(sid), path(filtered)
     val mismatch
@@ -246,7 +254,7 @@ process DEDUP {
 }
 
 process SPLIT_CELLS {
-    tag "$sid"
+    tag "Apply the read cutoff by cell · $sid"
     publishDir "${params.outdir}/output/report/barcode_read_distribution", mode:'copy', overwrite:true, pattern:'*.{txt,png}'
     input:
     tuple val(sid), path(sam)
@@ -269,6 +277,7 @@ process SPLIT_CELLS {
 }
 
 process HTSEQ_COUNT {
+    tag 'Count reads per gene with HTSeq'
     cpus { workers }
     memory '24 GB'
     publishDir "${params.outdir}/output/report", mode:'copy', overwrite:true, pattern:'celegans_count', failOnError:true
@@ -299,6 +308,7 @@ process HTSEQ_COUNT {
 }
 
 process MATRICES_QC {
+    tag 'Build raw matrices and QC tables'
     memory '48 GB'
     publishDir params.outdir, mode:'copy', overwrite:true, pattern:'matrices', failOnError:true
     publishDir "${params.outdir}/output/report", mode:'copy', overwrite:true, pattern:'QC_pipeline_steps_readable', failOnError:true

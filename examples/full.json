@@ -1,1 +1,6 @@
-{"demo":true,"qc_mode":"full","umi_cutoffs":"0,250,500","downstream":"metrics"}
+{
+  "reads": "/data/run/fastq",
+  "QC_mode": "full",
+  "UMI_cutoffs": "0,250,500",
+  "downstream": "metrics"
+}

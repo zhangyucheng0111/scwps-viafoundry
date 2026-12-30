@@ -1,79 +1,78 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "scWPS · C. elegans WS298",
-  "description": "从双端 FASTQ 生成表达矩阵和质控表。默认复用 96 条 RT 和 192 条 ligation barcode 的全量字典。",
+  "description": "Generate raw expression matrices and QC reports from paired scWPS FASTQ files, or start with an existing scWPS matrix for UMI filtering and downstream analysis.",
   "type": "object",
   "definitions": {
     "inputs": {
-      "title": "服务器小样、FASTQ 或原始矩阵",
+      "title": "Input Files",
       "type": "object",
       "properties": {
-        "demo": {"type":"boolean","default":false,"title":"使用服务器小样试跑","description":"勾选后其余输入文件留空。使用两份 PCR 小样共 40 万对 reads 和全量 barcode，默认生成矩阵与 QC。查看报告请保持「仅检查」关闭。"},
-        "reads": {"type":"string","minLength":1,"title":"服务器目录或文件匹配模式","description":"填写目录或同时匹配两端的路径，如 /data/run/*_R{1,2}.fastq.gz。支持 _1/_2、_R1/_R2、.R1/.R2 和 _R1_001/_R2_001，扩展名为 .fq 或 .fastq，可带 .gz。单独上传 R1 和 R2 时留空。"},
-        "read1": {"type":"string","format":"file-path","minLength":1,"title":"单对上传 · R1","description":"含 barcode 和 UMI 的 FASTQ。与下方 R2 一起填写，使用服务器目录或匹配模式时留空。"},
-        "read2": {"type":"string","format":"file-path","minLength":1,"title":"单对上传 · R2","description":"与 R1 配对的转录本 FASTQ，用于比对。"},
-        "matrix_input": {"type":"string","format":"file-path","title":"已生成的原始 sci_summary.h5ad（可选）","description":"已有本流程的原始矩阵时，只填此项即可直接做 UMI 比较和可选下游。无需再提供 FASTQ 或 barcode，跳过 reads 处理及相关 QC。"},
-        "rt_barcode": {"type":"string","format":"file-path","title":"RT barcode 文件（可选）","description":"每行一条 10 bp 大写 A/C/G/T 序列，无表头，按设计顺序排列。留空使用全部 96 条。"},
-        "ligation_barcode": {"type":"string","format":"file-path","title":"Ligation barcode 文件（可选）","description":"每行一条 9 或 10 bp 大写 A/C/G/T 序列，无表头，按设计顺序排列。留空使用全部 192 条。"},
-        "check_only": {"type":"boolean","default":false,"title":"仅检查输入和运行环境","description":"检查软件、参考文件、barcode 字典及每对 FASTQ 的前 100 条记录，随后结束。"}
+        "reads": {"type":"string","minLength":1,"title":"FASTQ Directory or Pattern","description":"Enter a server directory or a pattern matching both mates, such as /data/run/*_R{1,2}.fastq.gz. Each pair is one PCR sample. Leave blank if uploading R1 and R2 separately or using a matrix."},
+        "R1": {"type":"string","format":"file-path","minLength":1,"title":"R1 FASTQ","description":"For one PCR sample, upload the R1 file containing barcodes and UMIs. Also provide the matching R2 file. Leave blank when using a directory or pattern."},
+        "R2": {"type":"string","format":"file-path","minLength":1,"title":"R2 FASTQ","description":"Upload the transcript reads paired with R1. Leave blank when using a directory or pattern."},
+        "matrix_input": {"type":"string","format":"file-path","title":"Raw scWPS Matrix","description":"Select the original sci_summary.h5ad to skip FASTQ processing and run UMI comparisons or downstream analysis. Leave all FASTQ and barcode fields blank."},
+        "RT_barcode": {"type":"string","format":"file-path","title":"RT Barcode File","description":"Leave blank to use all 96 RT barcodes. For a subset, supply one 10 bp sequence per line in design order. Use uppercase A, C, G or T without a header."},
+        "ligation_barcode": {"type":"string","format":"file-path","title":"Ligation Barcode File","description":"Leave blank to use all 192 ligation barcodes. For a subset, supply one 9 or 10 bp sequence per line in design order. Use uppercase A, C, G or T without a header."},
+        "check_only": {"type":"boolean","default":false,"title":"Check Inputs Only","description":"Stop after validation. For FASTQ input, check the tools, references, barcode lookups and first 100 read pairs per PCR sample. For matrix input, validate the raw matrix."}
       }
     },
     "quality_control": {
-      "title": "质控报告",
+      "title": "Quality Control",
       "type": "object",
       "properties": {
-        "qc_mode": {"type":"string","enum":["standard","full","legacy"],"default":"standard","title":"QC 范围","description":"standard 生成 barcode、比对、单细胞报告，对通过 barcode 的 R2 运行 FastQC，并用 MultiQC 汇总。full 另查原始 R1/R2 和修剪后 R2，增加 Picard、RSeQC。legacy 仅沿用原流程。三个模式都保留原矩阵和四张步骤表。"}
+        "QC_mode": {"type":"string","enum":["standard","full","legacy"],"default":"standard","title":"QC Mode","description":"For FASTQ input, standard runs FastQC on barcode-matched R2 reads and generates MultiQC, scWPS and UMI reports. Full adds FastQC on raw R1, raw R2 and trimmed R2, plus Picard and RSeQC. Legacy stops after raw matrices and stepwise QC. Matrix input skips read QC and requires standard or full."}
       }
     },
     "analysis": {
-      "title": "UMI 分布与可选下游分析",
+      "title": "Cell Filtering and Downstream Analysis",
       "type": "object",
       "properties": {
-        "umi_cutoffs": {"type":"string","default":"0,250,500","title":"UMI 比较阈值","description":"填写一个或多个非负整数，逗号分隔。各档独立输出细胞数、保留比例、UMI 和检出基因的均值、中位数和分布。0 表示不再按 UMI 筛选。"},
-        "max_ribo_pct": {"type":"integer","minimum":0,"maximum":100,"default":10,"title":"核糖体基因计数占比上限（%）","description":"比较前按实验室 ribosomalGenes.txt 筛选。默认保留 ≤10% 及占比未定义的细胞，填 100 关闭该筛选。原始矩阵不变。"},
-        "downstream": {"type":"string","enum":["metrics","filter","doublets","cluster","singler"],"default":"metrics","title":"运行到哪一步","description":"默认 metrics 仅比较阈值。filter 另存选定阈值的 h5ad。doublets 再按 PCR 跑 scDblFinder 并去除双细胞。cluster 继续做 UMAP 和 Leiden。singler 再用线虫 Day 1 参考做 SingleR。"},
-        "umi_min": {"type":"integer","minimum":0,"maximum":999999999,"default":500,"title":"进入下游的最小 UMI","description":"仅 filter 及后续模式生效。使用原始 X 行和 ≥ 此值的细胞，未在比较列表中时自动补入该档。"},
-        "doublet_rate": {"type":"string","default":"0.10","title":"scDblFinder 先验比例","description":"输入 0 到 1 之间的小数，如 0.10 表示 10%。两次均判为 doublet 才移除。"},
-        "analysis_workers": {"type":"integer","minimum":1,"maximum":16,"default":4,"title":"下游并行进程数"}
+        "UMI_cutoffs": {"type":"string","default":"0,250,500","title":"UMI Thresholds","description":"Enter one or more nonnegative integers separated by commas, such as 0,250,500. Each threshold reports cell retention and distributions of UMI and detected gene counts. Use 0 to include all cells that pass the ribosomal filter."},
+        "max_ribo_pct": {"type":"integer","minimum":0,"maximum":100,"default":10,"title":"Maximum Ribosomal Count Percentage","description":"Exclude cells above this percentage before comparing UMI thresholds. Cells with an undefined percentage are retained. Set to 100 to disable the filter. The raw matrix stays unchanged."},
+        "downstream": {"type":"string","enum":["metrics","filter","doublets","cluster","SingleR"],"default":"metrics","title":"Final Analysis Step","description":"Choose where to stop. Select metrics for UMI comparisons, filter to save a filtered H5AD, doublets to remove doublets with scDblFinder, cluster to run Leiden and UMAP, or SingleR to annotate cells using the C. elegans Day 1 reference. Each option includes the earlier steps."},
+        "UMI_min": {"type":"integer","minimum":0,"maximum":999999999,"default":500,"title":"Minimum UMIs per Cell","description":"For filter and later steps, retain cells with at least this many assigned UMIs after ribosomal filtering. This threshold is also included in the comparison."},
+        "doublet_rate": {"type":"string","default":"0.10","title":"Expected Doublet Rate","description":"Enter a fraction greater than 0 and less than 1. For example, 0.10 means 10%. For each PCR sample, only cells called doublets in both scDblFinder runs are removed."},
+        "analysis_workers": {"type":"integer","minimum":1,"maximum":16,"default":4,"title":"Downstream Workers","description":"Set the number of workers for doublet detection, clustering and SingleR annotation."}
       }
     },
     "trimming": {
-      "title": "Trim Galore 接头与质量过滤",
+      "title": "Read Trimming",
       "type": "object",
       "properties": {
-        "adapter": {"type":"string","pattern":"^[ACGTN]+$","default":"AAAAAAAA","title":"接头序列","description":"仅使用大写 A、C、G、T、N。"},
-        "clip3": {"type":"integer","minimum":0,"maximum":100,"default":1,"title":"3′ 端额外剪切长度（bp）","description":"从转录本序列末端额外剪去的碱基数。填 0 跳过。"},
-        "trim_quality": {"type":"integer","minimum":0,"maximum":40,"default":20,"title":"质量阈值（Phred）","description":"用于修剪低质量末端。"},
-        "min_length": {"type":"integer","minimum":1,"maximum":1000,"default":20,"title":"最短保留长度（bp）","description":"丢弃修剪后短于此长度的序列。"}
+        "adapter": {"type":"string","pattern":"^[ACGTN]+$","default":"AAAAAAAA","title":"Adapter Sequence","description":"Use uppercase A, C, G, T or N for the adapter sequence to trim from R2."},
+        "clip3": {"type":"integer","minimum":0,"maximum":100,"default":1,"title":"Extra 3′ Trimming (bp)","description":"Trim this many additional bases from the 3′ end of R2. Set to 0 to skip this step."},
+        "trim_quality": {"type":"integer","minimum":0,"maximum":40,"default":20,"title":"Quality Cutoff (Phred)","description":"Set the Phred score threshold for trimming low-quality read ends."},
+        "min_length": {"type":"integer","minimum":1,"maximum":1000,"default":20,"title":"Minimum Read Length (bp)","description":"Discard R2 reads shorter than this length after trimming."}
       }
     },
     "alignment": {
-      "title": "STAR 比对与 samtools 过滤",
+      "title": "Alignment and Filtering",
       "type": "object",
       "properties": {
-        "star_threads": {"type":"integer","minimum":1,"maximum":64,"default":16,"title":"STAR 比对线程数"},
-        "star_max_mismatches": {"type":"integer","minimum":0,"maximum":100,"default":10,"title":"STAR 允许的最大错配碱基数","description":"对应 outFilterMismatchNmax。STAR 同时保留原有的错配比例过滤。"},
-        "star_multimap": {"type":"integer","minimum":1,"maximum":100,"default":10,"title":"STAR 允许的最大比对位置数","description":"对应 outFilterMultimapNmax。后续还会按 MAPQ 过滤。"},
-        "star_order": {"type":"string","enum":["Paired","PairedKeepInputOrder"],"default":"Paired","title":"STAR 输出顺序","description":"Paired 沿用原流程。多线程输出先后可能影响去重保留的 read。PairedKeepInputOrder 固定按输入顺序输出。"},
-        "sort_threads": {"type":"integer","minimum":1,"maximum":16,"default":10,"title":"samtools 排序线程数"},
-        "mapq": {"type":"integer","minimum":0,"maximum":255,"default":30,"title":"最低比对质量（MAPQ）","description":"保留 MAPQ 大于或等于该值的比对。"}
+        "STAR_threads": {"type":"integer","minimum":1,"maximum":64,"default":16,"title":"STAR Threads","description":"Set the number of STAR alignment threads per PCR sample."},
+        "STAR_max_mismatches": {"type":"integer","minimum":0,"maximum":100,"default":10,"title":"STAR Maximum Mismatches","description":"Set the maximum mismatches per alignment (outFilterMismatchNmax). STAR also applies its mismatch fraction filters."},
+        "STAR_multimap": {"type":"integer","minimum":1,"maximum":100,"default":10,"title":"STAR Maximum Mapping Locations","description":"Discard reads that map to more than this many locations (outFilterMultimapNmax). The MAPQ filter applies after alignment."},
+        "STAR_order": {"type":"string","enum":["Paired","PairedKeepInputOrder"],"default":"Paired","title":"STAR Output Order","description":"Paired matches the original workflow. With multiple threads, read order can affect which read survives deduplication. Choose PairedKeepInputOrder to preserve input order."},
+        "sort_threads": {"type":"integer","minimum":1,"maximum":16,"default":10,"title":"samtools Sort Threads","description":"Set the number of threads for samtools sort per PCR sample."},
+        "MAPQ": {"type":"integer","minimum":0,"maximum":255,"default":30,"title":"Minimum MAPQ","description":"Keep mapped reads with a mapping quality score at or above this value."}
       }
     },
     "counting": {
-      "title": "去重与基因计数",
+      "title": "Deduplication and Gene Counting",
       "type": "object",
       "properties": {
-        "mismatch": {"type":"integer","minimum":0,"maximum":2,"default":1,"title":"联合去重允许的最大编辑距离","description":"对 barcode 与 UMI 拼接后的序列计算。填 0 仅合并完全相同的序列。"},
-        "cutoff": {"type":"integer","minimum":1,"maximum":1000000000,"default":100,"title":"每个细胞最少保留的去重 reads 数","description":"仅对去重后 reads 数达到该阈值的细胞进行基因计数。"},
-        "count_workers": {"type":"integer","minimum":1,"maximum":64,"default":16,"title":"基因计数并行进程数"}
+        "mismatch": {"type":"integer","minimum":0,"maximum":2,"default":1,"title":"Maximum Barcode and UMI Edit Distance","description":"At each genomic start position, merge duplicates within this edit distance across the combined barcode and UMI. Set to 0 for exact matches only."},
+        "cutoff": {"type":"integer","minimum":1,"maximum":1000000000,"default":100,"title":"Minimum Deduplicated Reads per Cell","description":"Count genes only for cells with at least this many deduplicated reads. This filter runs before gene assignment and UMI filtering."},
+        "count_workers": {"type":"integer","minimum":1,"maximum":64,"default":16,"title":"Gene Counting Workers","description":"Set the number of parallel processes for HTSeq gene counting."}
       }
     },
     "reference": {
-      "title": "参考基因组与注释",
+      "title": "Reference Genome and Annotation",
       "type": "object",
       "properties": {
-        "star_index": {"type":"string","format":"directory-path","default":"/data/resource/genome/celegans/WS298/PRJNA13758/index/STAR/STAR_2.5.2b_sjdbOverhang_148","title":"STAR 索引目录","description":"填写服务器上的绝对路径。默认使用线虫 WS298 索引。"},
-        "gtf": {"type":"string","format":"file-path","pattern":"\\.gtf\\.gz$","default":"/data/resource/genome/celegans/WS298/PRJNA13758/annotation/c_elegans.PRJNA13758.WS298.canonical_geneset.gtf.gz","title":"GTF 注释文件","description":"使用与 STAR 索引匹配的线虫注释，文件名以 .gtf.gz 结尾。"}
+        "STAR_index": {"type":"string","format":"directory-path","default":"/data/resource/genome/celegans/WS298/PRJNA13758/index/STAR/STAR_2.5.2b_sjdbOverhang_148","title":"STAR Index Directory","description":"Enter the absolute server path to the STAR index. The default index uses C. elegans WS298."},
+        "GTF": {"type":"string","format":"file-path","pattern":"\\.gtf\\.gz$","default":"/data/resource/genome/celegans/WS298/PRJNA13758/annotation/c_elegans.PRJNA13758.WS298.canonical_geneset.gtf.gz","title":"GTF Annotation File","description":"Provide a .gtf.gz annotation file matching the STAR index. The default annotation uses C. elegans WS298."}
       }
     }
   },
@@ -87,9 +86,8 @@
     {"$ref":"#/definitions/reference"}
   ],
   "oneOf": [
-    {"required":["demo"],"properties":{"demo":{"const":true}},"not":{"anyOf":[{"required":["reads"]},{"required":["read1"]},{"required":["read2"]},{"required":["matrix_input"]},{"required":["rt_barcode"]},{"required":["ligation_barcode"]}]}},
-    {"required":["reads"],"properties":{"demo":{"const":false}},"not":{"anyOf":[{"required":["read1"]},{"required":["read2"]},{"required":["matrix_input"]}]}},
-    {"required":["read1","read2"],"properties":{"demo":{"const":false}},"not":{"anyOf":[{"required":["reads"]},{"required":["matrix_input"]}]}},
-    {"required":["matrix_input"],"properties":{"demo":{"const":false}},"not":{"anyOf":[{"required":["reads"]},{"required":["read1"]},{"required":["read2"]},{"required":["rt_barcode"]},{"required":["ligation_barcode"]}]}}
+    {"required":["reads"],"not":{"anyOf":[{"required":["R1"]},{"required":["R2"]},{"required":["matrix_input"]}]}},
+    {"required":["R1","R2"],"not":{"anyOf":[{"required":["reads"]},{"required":["matrix_input"]}]}},
+    {"required":["matrix_input"],"not":{"anyOf":[{"required":["reads"]},{"required":["R1"]},{"required":["R2"]},{"required":["RT_barcode"]},{"required":["ligation_barcode"]}]}}
   ]
 }

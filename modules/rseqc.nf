@@ -1,4 +1,5 @@
 process RSEQC_BED {
+    tag 'Prepare gene models for RSeQC'
     cache 'deep'
     input:
     path gtf, stageAs:'genes.gtf.gz'
@@ -14,7 +15,7 @@ process RSEQC_BED {
 }
 
 process RSEQC {
-    tag "$sid"
+    tag "RSeQC read distribution · $sid"
     maxForks 3
     memory '4 GB'
     publishDir "${params.outdir}/output/report/rseqc", mode:'copy', overwrite:true, failOnError:true

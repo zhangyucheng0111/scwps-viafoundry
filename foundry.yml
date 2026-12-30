@@ -1,12 +1,12 @@
 reports:
   "**/qc_steps.html":
-    display: "QC steps · 全部及分 PCR 样本"
+    display: "QC steps · All PCR samples and individual samples"
   "**/umi_qc/umi_qc.html":
-    display: "UMI 阈值比较 · 细胞数与基因分布"
+    display: "UMI cutoffs · Cell retention and gene distributions"
   "**/extended_qc/scwps_qc.html":
-    display: "scWPS · Barcode、比对和细胞质控"
+    display: "scWPS QC · Barcodes, alignment and expression"
   "**/multiqc/multiqc_report.html":
-    display: "MultiQC · 测序与比对"
+    display: "MultiQC · Sequencing and alignment"
   "**/QC_pipeline_steps_readable/step_read_summary_total.tsv":
     display: "Read retention by step"
   "**/QC_pipeline_steps_readable/step_read_summary.tsv":
@@ -14,22 +14,22 @@ reports:
   "**/QC_pipeline_steps_readable/gene_count_category_summary.tsv":
     display: "Gene assignment"
   "**/umi_qc/UMI_cutoffs.tsv":
-    display: "UMI 阈值统计"
+    display: "UMI cutoff metrics"
   "**/umi_qc/UMI_by_PCR.tsv":
-    display: "UMI 阈值统计 · PCR"
+    display: "UMI cutoff metrics by PCR sample"
   "**/extended_qc/sample_metrics.tsv":
-    display: "PCR 质控指标"
+    display: "QC metrics by PCR sample"
   "**/multiqc/source_coverage.tsv":
-    display: "MultiQC 来源核查"
+    display: "MultiQC · Source file coverage"
   "**/doublets/doublet_summary.tsv":
-    display: "scDblFinder · 去除前后"
+    display: "scDblFinder · Before and after doublet removal"
   "**/cluster/cluster_summary.tsv":
-    display: "Leiden · 各分辨率簇数"
+    display: "Leiden · Cluster counts by resolution"
   "**/singler/singleR_tissue_summary.tsv":
-    display: "SingleR · 组织注释"
+    display: "SingleR · Tissue annotations"
   "**/leiden_r1_0_umap.pdf":
-    display: "UMAP · Leiden 1.0"
+    display: "UMAP · Leiden at resolution 1.0"
   "**/tissue_umap.pdf":
-    display: "UMAP · SingleR 组织标签"
+    display: "UMAP · SingleR tissue labels"
   "**/umi_qc/umi_distributions.pdf":
-    display: "各 UMI 阈值的细胞数分布图"
+    display: "UMI and gene distributions by cutoff"

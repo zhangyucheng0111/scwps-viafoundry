@@ -21,7 +21,7 @@ def apply_figure_style():
     })
 
 
-def save(fig, path):
+def save(fig, path, alt):
     """Check the drawn labels, and preserve the same canvas in print and HTML."""
     fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
@@ -54,7 +54,7 @@ def save(fig, path):
     fig.savefig(path.with_suffix(".pdf"))
     fig.savefig(path.with_suffix(".png"))
     plt.close(fig)
-    return picture(path.with_suffix(".png"), path.name)
+    return picture(path.with_suffix(".png"), alt)
 
 
 def display(data, columns):
@@ -73,30 +73,42 @@ def render_extended(out, summary, ranks, cutoff, mapq):
     fig, ax = plt.subplots(figsize=(8, 4.4), layout="constrained")
     ax.loglog(np.arange(1, len(values) + 1), values, color="#5F8CBB", linewidth=1.8,
               marker="." if len(values) < 10 else None)
-    ax.axhline(cutoff, linestyle="--", color="red", linewidth=1.4, label=f"threshold = {cutoff:,}")
+    ax.axhline(cutoff, linestyle="--", color="red", linewidth=1.4, label=f"Read cutoff = {cutoff:,}")
     ax.set(xlabel="PCR–barcode rank", ylabel="Deduplicated alignments")
     fig.suptitle(f"scWPS | {len(values):,} nonzero PCR–barcode pairs", fontsize=12)
     ax.legend(loc="best")
-    rank_image = save(fig, out / "barcode_rank")
-    body = section("Barcode 匹配与纠错", display(summary, {
-        "sample":"PCR","raw":"原始 reads","pct_lig_corrected":"Ligation 纠正 %",
-        "pct_lig_unmatched":"Ligation 未命中 %","pct_rt_corrected":"RT 纠正 %",
-        "pct_rt_unmatched":"RT 未命中 %","pct_attached":"成功附加 %","pct_umi_n":"UMI 含 N %"
-    }) + "<p>Ligation 和成功附加以原始 reads 为分母。RT 只统计已匹配 ligation 的 reads。UMI 只统计两端 barcode 都匹配的 reads。</p>")
-    body += section("修剪、比对和去重", display(summary, {
-        "sample":"PCR","pct_adapter":"含接头 %","star_input":"STAR 输入","pct_unique":"唯一比对 %",
-        "pct_multimap":"多位置 %","pct_unmapped":"未比对 %","pct_mismatch":"每碱基错配 %",
-        "pct_removed":"去重移除 %"
-    }) + f"<p>接头比例基于进入 Cutadapt 的 R2。STAR 比例基于修剪后的 R2，超出多位置上限单列在 TSV。去重移除比例以 MAPQ ≥ {mapq} 的 alignment 数为分母。</p>")
-    body += section("去重后 barcode 分布", display(summary, {
-        "sample":"PCR", "combinations":"全部组合", "zero_combinations":"零 reads",
-        "kept_cells":"达标细胞", "dedup_reads":"去重后 reads", "kept_reads":"达标 reads"
-    }) + rank_image + f"<p>将所有 PCR 中 {len(values):,} 个非零组合合并排序。同一 barcode 在不同 PCR 中分别计数。每条 RT 和 ligation 的使用情况见 barcode_usage.tsv。</p>")
-    body += section("单细胞表达矩阵", display(summary, {
-        "sample":"PCR","cells":"细胞数","assigned_counts":"已分配 UMI","median_counts":"UMI 中位数",
-        "median_genes":"检出基因中位数","pct_mt":"线粒体 %","pct_rrna":"rRNA %","pct_coding":"蛋白编码 %"
-    }) + "<p>基于原始矩阵，尚未应用核糖体或 UMI 筛选。比例按各 PCR 已分配 UMI 加权。线粒体按染色体识别，rRNA 按 GTF 类型识别，两者可能重叠。</p>")
-    body += section("基因分配", display(summary, {
-        "sample":"PCR","exon_counts":"外显子","intron_counts":"内含子","ambiguous":"歧义","no_match":"未匹配"
-    }) + "<p>四类互斥。外显子和内含子之和等于表达矩阵总计数。</p>")
-    document(out / "scwps_qc.html", "从 barcode 到表达矩阵", body)
+    rank_image = save(fig, out / "barcode_rank",
+                      f"Deduplicated reads by PCR–barcode rank, with a cutoff of {cutoff:,} reads")
+    body = section("Barcode matching and correction", display(summary, {
+        "sample": "PCR sample", "raw": "Raw read pairs", "pct_lig_corrected": "Ligation corrected (%)",
+        "pct_lig_unmatched": "Ligation unmatched (%)", "pct_rt_corrected": "RT corrected (%)",
+        "pct_rt_unmatched": "RT unmatched (%)", "pct_attached": "Both matched (%)",
+        "pct_umi_n": "UMIs with N (%)",
+    }) + "<p>Ligation barcode rates and the overall match rate use all raw read pairs. "
+         "RT rates use pairs with a matched ligation barcode. The percentage of UMIs containing N "
+         "uses pairs with both barcodes matched.</p>")
+    body += section("Trimming, alignment and deduplication", display(summary, {
+        "sample": "PCR sample", "pct_adapter": "With adapter (%)", "star_input": "STAR input reads",
+        "pct_unique": "Uniquely mapped (%)", "pct_multimap": "Multimapped (%)", "pct_unmapped": "Unmapped (%)",
+        "pct_mismatch": "Mismatches per base (%)", "pct_removed": "Duplicates removed (%)",
+    }) + "<p>Adapter frequency uses R2 reads entering Cutadapt. STAR mapping rates use trimmed R2 reads. "
+         "The <code>read_metrics.tsv</code> file lists reads that map to too many loci separately. "
+         f"The duplicate rate uses alignments with MAPQ ≥ {mapq}.</p>")
+    body += section("Barcode distribution after deduplication", display(summary, {
+        "sample": "PCR sample", "combinations": "Barcode pairs", "zero_combinations": "Pairs with no reads",
+        "kept_cells": "Cells retained", "dedup_reads": "Deduplicated reads", "kept_reads": "Reads retained",
+    }) + rank_image + f"<p>The plot ranks {len(values):,} nonzero PCR–barcode pairs across all samples. "
+                      "The same barcode in different PCR samples counts separately. "
+                      "See <code>barcode_usage.tsv</code> for individual RT and ligation barcode counts.</p>")
+    body += section("Single-cell expression matrix", display(summary, {
+        "sample": "PCR sample", "cells": "Cells", "assigned_counts": "Assigned UMIs", "median_counts": "Median UMIs",
+        "median_genes": "Median genes", "pct_mt": "Mitochondrial (%)", "pct_rrna": "rRNA (%)",
+        "pct_coding": "Protein-coding (%)",
+    }) + "<p>These metrics use the raw matrix before ribosomal and UMI filtering. "
+         "Percentages use all assigned UMIs in each PCR sample. Mitochondrial genes are identified by "
+         "chromosome and rRNA genes by GTF gene type, so these categories can overlap.</p>")
+    body += section("Gene assignment", display(summary, {
+        "sample": "PCR sample", "exon_counts": "Exonic", "intron_counts": "Intronic",
+        "ambiguous": "Ambiguous", "no_match": "Unmatched",
+    }) + "<p>Each read belongs to one category. Exonic and intronic counts sum to the matrix total.</p>")
+    document(out / "scwps_qc.html", "From barcodes to the expression matrix", body)

@@ -67,6 +67,26 @@ class InputTests(unittest.TestCase):
             else:
                 self.assertEqual(lines[key], "null")
 
+    def test_form_labels_and_examples(self):
+        schema = json.loads((ROOT / 'nextflow_schema.json').read_text())
+        groups = schema['definitions']
+        self.assertEqual(list(groups['inputs']['properties']), [
+            'reads', 'R1', 'R2', 'matrix_input', 'RT_barcode', 'ligation_barcode', 'check_only'
+        ])
+        keys = {k for group in groups.values() for k in group['properties']}
+        # ViaFoundry builds the label from the key, even when the schema has a title.
+        labels = {re.sub(r'\b\w', lambda m: m[0].upper(), k.replace('_', ' ')) for k in keys}
+        self.assertFalse({'R1', 'R2', 'RT Barcode', 'QC Mode', 'UMI Cutoffs', 'UMI Min',
+                          'STAR Index', 'STAR Threads', 'STAR Order', 'STAR Multimap',
+                          'STAR Max Mismatches', 'MAPQ', 'GTF'} - labels)
+        for example in (ROOT / 'examples').glob('*.json'):
+            with self.subTest(file=example.name):
+                args = json.loads(example.read_text())
+                self.assertFalse(set(args) - keys)
+                self.assertEqual(sum(k in args for k in ('reads', 'R1', 'matrix_input')), 1)
+                self.assertEqual('R1' in args, 'R2' in args)
+        self.assertNotRegex(json.dumps(schema, ensure_ascii=False), r'[\u3400-\u9fff]')
+
 
 if __name__ == "__main__":
     unittest.main()

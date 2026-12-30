@@ -1,0 +1,5 @@
+{
+  "matrix_input": "/data/run/results/matrices/sci_summary.h5ad",
+  "UMI_cutoffs": "0,250,500",
+  "downstream": "metrics"
+}

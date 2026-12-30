@@ -1,5 +1,6 @@
 // QC reads the same channels as the analysis. No intermediate is rewritten.
 process STEP_TABLE {
+    tag 'Render the stepwise QC report'
     publishDir "${params.outdir}/output/report", mode:'copy', overwrite:true, failOnError:true
     input:
     path steps, stageAs:'steps'
@@ -13,7 +14,7 @@ process STEP_TABLE {
 }
 
 process READ_QC {
-    tag "$sid / $stage"
+    tag "FastQC · ${stage.replace('R', ' R')} · $sid"
     maxForks 4
     memory '2 GB'
     publishDir "${params.outdir}/output/report/fastqc", mode:'copy', overwrite:true, failOnError:true
@@ -39,7 +40,7 @@ process READ_QC {
 }
 
 process PICARD_QC {
-    tag "$sid"
+    tag "Picard alignment metrics · $sid"
     cpus 2
     maxForks 2
     memory '5 GB'
@@ -68,6 +69,7 @@ process PICARD_QC {
 }
 
 process MULTIQC {
+    tag 'Summarize sequencing QC with MultiQC'
     cpus 2
     memory '12 GB'
     publishDir "${params.outdir}/output/report", mode:'copy', overwrite:true, failOnError:true
@@ -92,6 +94,7 @@ process MULTIQC {
 }
 
 process EXTENDED_QC {
+    tag 'Generate the scWPS QC report'
     memory '12 GB'
     cpus 2
     publishDir "${params.outdir}/output/report", mode:'copy', overwrite:true, failOnError:true

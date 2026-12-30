@@ -47,7 +47,7 @@ def discover(options):
         for path in paths:
             sid, mate = sample_mate(path)
             if not mate or not FASTQ.search(path.name):
-                raise ValueError(f"Cannot infer sample and mate for {path}. Use --read1 and --read2 for a single pair.")
+                raise ValueError(f"Cannot infer sample and mate for {path}. Use --R1 and --R2 for a single pair.")
             mates = pairs.setdefault(sid, {})
             if mate in mates:
                 raise ValueError(f"Duplicate R{mate} for {sid}. Each PCR sample needs a unique name.")
@@ -60,7 +60,7 @@ def discover(options):
             raise ValueError(f"Conflicting FASTQ names or mate directions: {r1.name}, {r2.name}")
         pairs[sid] = {1: r1, 2: r2}
     else:
-        raise ValueError("Use either --reads DIR/PATTERN or both --read1 FILE --read2 FILE")
+        raise ValueError("Use either --reads DIR/PATTERN or both --R1 FILE --R2 FILE")
     seen = set()
     for sid, mates in sorted(pairs.items()):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", sid):

@@ -17,7 +17,7 @@ from reporting import step_report
 
 
 def parse_cutoffs(text):
-    items = re.split(r"[,，]", text)
+    items = re.split(r"[,\uff0c]", text)
     if any(not re.fullmatch(r"[0-9]{1,9}", item.strip()) for item in items):
         raise ValueError("Expected comma-separated nonnegative UMI cutoffs, for example 0,250,500")
     return sorted(set(int(item) for item in items))
@@ -119,18 +119,21 @@ def summarize(data, group, cutoffs):
 
 def distributions(out, data, summary, max_ribo_pct, title="scWPS"):
     apply_figure_style()
-    body = section("各阈值保留的细胞和表达量", (
-        f'<p>原矩阵 {len(data):,} 个细胞。核糖体基因占比 ≤ {max_ribo_pct:g}% 后保留 {int(data.pass_ribo.sum()):,} 个，'
-        '占比未定义的零计数细胞按原规则保留。保留率均以这一步为分母。</p>'
+    body = section("Cells and UMIs retained at each cutoff", (
+        f'<p>Of {len(data):,} cells in the raw matrix, {int(data.pass_ribo.sum()):,} passed the ribosomal '
+        f'filter (ribosomal UMIs ≤ {max_ribo_pct:g}%). This includes cells with zero counts, for which the '
+        'percentage is undefined. Retention rates use the cell and UMI totals after this filter.</p>'
         + display(summary, {
-            "cutoff":"UMI ≥", "n_cells":"细胞数", "cell_retained_pct":"保留细胞 %",
-            "total_UMI":"总 UMI", "UMI_retained_pct":"保留 UMI %",
-            "UMI_median":"UMI 中位数", "UMI_mean":"UMI 均值",
-            "detected_genes_median":"检出基因中位数", "detected_genes_mean":"检出基因均值"
-        }) + '<p>UMI 取原始 X 中已分配的 exon 和 intron 计数之和。检出基因指该细胞中计数大于零的基因。'
-              '阈值 0 表示不再限制 UMI，前面的去重 reads 门槛仍然生效。各档独立计算，不能相加。</p>'))
+            "cutoff": "Minimum UMIs", "n_cells": "Cells", "cell_retained_pct": "Cells retained (%)",
+            "total_UMI": "Total UMIs", "UMI_retained_pct": "UMIs retained (%)",
+            "UMI_median": "Median UMIs", "UMI_mean": "Mean UMIs",
+            "detected_genes_median": "Median genes", "detected_genes_mean": "Mean genes"
+        }) + '<p>UMIs include exonic and intronic counts assigned to genes in the raw matrix. A gene counts '
+              'as detected if it has at least one UMI in that cell. Means and medians are per cell. '
+              'A cutoff of 0 keeps all cells that passed the earlier read and ribosomal filters. '
+              'Each row applies its cutoff independently, so the rows overlap.</p>'))
     fields = ("n_counts", "n_genes")
-    titles = ("UMI per cell", "Detected genes per cell")
+    titles = ("UMIs per cell", "Detected genes per cell")
     eligible = data.loc[data.pass_ribo, list(fields)]
     discrete = []
     # Same stacked panels, binning and colour as notebook 02. The red line is a
@@ -166,19 +169,22 @@ def distributions(out, data, summary, max_ribo_pct, title="scWPS"):
                     ax.yaxis.set_major_formatter(ticker.StrMethodFormatter("{x:,.0f}"))
                     if col == "n_counts" and row.cutoff > 0:
                         ax.axvline(row.cutoff, color="red", linestyle="--", linewidth=1.5,
-                                   label=f"threshold = {row.cutoff:,}")
+                                   label=f"UMI cutoff = {row.cutoff:,}")
                         ax.legend(loc="best", fontsize=9)
                 ax.set(xlabel=xlabel, ylabel="Cell count")
             fig.suptitle(f"{title} | UMI ≥ {row.cutoff:,} ({len(kept):,} cells)", fontsize=12, parse_math=False)
             pdf.savefig(fig)
-            chart = save(fig, out / f"04_umi_gene_histograms_filtered_{row.cutoff}")
+            chart = save(fig, out / f"04_umi_gene_histograms_filtered_{row.cutoff}",
+                         f"UMIs and detected genes per cell at a minimum of {row.cutoff:,} UMIs")
             zeros = int((kept.n_counts == 0).sum())
-            note = (f"<p>对数轴只展示正值。表中另有 {zeros:,} 个零计数细胞。</p>" if zeros else "")
+            note = (f"<p>Cells with zero counts appear only in the tables ({zeros:,}).</p>" if zeros else "")
             body += f'<section id="umi{row.cutoff}">{chart}{note}</section>'
-    body += "<p>每档分别按正值范围划分 50 个等比区间。纵轴为细胞数，横轴以 2 为底。红色虚线仅标注正的 UMI 门槛，各档坐标范围随数据变化。</p>"
+    body += ("<p>Each histogram groups positive counts into 50 bins on a log₂ scale, or one bin if all values "
+             "are identical. Bar heights show cell counts. Axis ranges vary by cutoff. "
+             "The dashed red line marks the UMI cutoff when it is greater than zero.</p>")
     freq = pd.concat(discrete, ignore_index=True) if discrete else pd.DataFrame(columns=['cutoff','metric','value','cells'])
     freq.to_csv(out / "umi_distribution.tsv.gz", sep="\t", index=False)
-    document(out / "umi_qc.html", "UMI 阈值比较", body)
+    document(out / "umi_qc.html", "UMI cutoff comparison", body)
 
 
 def run(matrix, ribosomal, cutoffs, max_ribo_pct, keep=-1):
@@ -211,7 +217,7 @@ def run(matrix, ribosomal, cutoffs, max_ribo_pct, keep=-1):
     if keep >= 0:
         retained = (obs.pass_ribo & (obs.n_counts >= keep)).to_numpy(dtype=bool)
         if not retained.any():
-            raise ValueError(f"No cells retained by UMI >= {keep}. Run metrics first or lower umi_min.")
+            raise ValueError(f"No cells retained by UMI >= {keep}. Run metrics first or lower --UMI_min.")
         filtered = adata[retained, :].copy()
         sc.pp.calculate_qc_metrics(filtered, qc_vars=["is_ribosomal"], percent_top=None, inplace=True)
         if not np.array_equal(filtered.obs["n_counts"], filtered.obs["total_counts"]):

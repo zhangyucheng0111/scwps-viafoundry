@@ -1,5 +1,6 @@
 // Optional stages read an existing scWPS matrix or the new raw matrix.
 process CHECK_MATRIX {
+    tag 'Validate the raw scWPS matrix'
     label 'singlecell'
     cache false
     publishDir "${params.outdir}/input", mode:'copy', pattern:'parameters.json', overwrite:true, failOnError:true
@@ -29,6 +30,7 @@ process CHECK_MATRIX {
 }
 
 process UMI_METRICS {
+    tag 'Compare UMI cutoffs and gene distributions'
     label 'singlecell'
     memory '24 GB'
     cpus 2
@@ -55,6 +57,7 @@ process UMI_METRICS {
 }
 
 process DOUBLETS {
+    tag 'Remove doublets with scDblFinder'
     label 'singlecell'
     cpus { workers }
     memory { (16 + workers * 4).GB }
@@ -75,6 +78,7 @@ process DOUBLETS {
 }
 
 process CLUSTER {
+    tag 'Run Scanpy and Leiden clustering'
     label 'singlecell'
     cpus { workers }
     memory '32 GB'
@@ -94,6 +98,7 @@ process CLUSTER {
 }
 
 process SINGLER {
+    tag 'Annotate cells with SingleR'
     label 'singlecell'
     cpus { workers }
     memory { (32 + workers * 3).GB }
@@ -116,8 +121,8 @@ process SINGLER {
 }
 
 process UMAP_PLOT {
+    tag "UMAP · ${key == 'tissue' ? 'SingleR tissue labels' : 'Leiden clusters'}"
     label 'singlecell'
-    tag "$key"
     memory '6 GB'
     publishDir "${params.outdir}/output/report", mode:'copy', overwrite:true, failOnError:true
     input:
