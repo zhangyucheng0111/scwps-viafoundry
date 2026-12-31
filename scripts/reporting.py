@@ -25,7 +25,7 @@ def document(path, title, body):
     path.write_text('<!doctype html><html lang="en"><meta charset="utf-8">'
                     '<meta name="viewport" content="width=device-width,initial-scale=1">'
                     f'<title>scWPS · {escape(title)}</title><style>{STYLE}</style><main>'
-                    f'<div class="kicker">scWPS &nbsp; / &nbsp; QC</div><h1>{escape(title)}</h1>'
+                    f'<div class="kicker">scWPS   /   QC</div><h1>{escape(title)}</h1>'
                     f'{body}</main></html>', encoding="utf-8")
 
 

@@ -4,8 +4,8 @@ This Nextflow DSL2 workflow processes paired scWPS FASTQ files from *C. elegans*
 
 ## Run in ViaFoundry
 
-1. Import the [public repository](https://github.com/zhangyucheng0111/scwps-viafoundry) with **Import Pipeline → Remote Repository**. Choose **Nextflow** and branch `main`. For an existing pipeline, pull the latest revision into its group.
-2. Create a new run with that revision. Choose the local execution profile that has access to the [server resources](#server-resources). ViaFoundry assigns the output directory.
+1. Open the shared **scWPS C. elegans WS298** pipeline on ViaFoundry. Use the server deployment with workflow version 1.3.0.
+2. Create a new run with the local execution profile. ViaFoundry copies the workflow into each run and assigns the output directory. A previous run may still contain an older workflow.
 3. Choose one input method below. For routine FASTQ processing, leave **Check Only** off, **QC Mode** at `standard`, **Downstream** at `metrics`, and **UMI Cutoffs** at `0,250,500`.
 4. Start the run. Open **QC steps** to review read retention, then **UMI cutoffs** to compare cell retention and gene distributions. The **scWPS QC** and **MultiQC** reports provide additional metrics for each PCR sample.
 
@@ -22,6 +22,10 @@ Each FASTQ pair represents one PCR sample. Supported mate suffixes include `_1/_
 For FASTQ input, blank **RT Barcode** and **Ligation Barcode** fields reuse the server's full lookup tables for 96 RT and 192 ligation barcodes. To replace either list, provide a plain text file with one uppercase A/C/G/T sequence per line in design order, without a header. RT sequences are 10 bp long. Ligation sequences are 9 or 10 bp long.
 
 Use **Check Only** to validate inputs without generating matrices or reports. FASTQ checks cover tools, references, barcode lookups and the first 100 read pairs from each PCR sample. Matrix checks validate the input matrix.
+
+## CPU allocation
+
+The defaults assume a 128-CPU execution profile. **STAR Threads** defaults to 64 per PCR sample, allowing up to two alignments at once. **Count Workers** defaults to 128 for one HTSeq task across all PCR samples. Both settings accept integers from 1 to 128. If the profile has fewer CPUs, lower each setting to fit the available CPU budget.
 
 ## QC and filtering
 
@@ -67,12 +71,12 @@ Large intermediate FASTQ and SAM files remain in the Nextflow work directory. Mu
 
 ## Server resources
 
-The execution account needs access to the server's references, scripts and environments. This repository contains the workflow and tests. Sample data, barcode lists, lookup files and reference caches stay on the server.
+The server runs Nextflow 25.04.8 on Java 21 with the local executor. The execution account needs read access to the selected inputs and shared references, and write access to its own work and output directories.
 
-- The local setup uses Nextflow 25.04.8, Java 21 and the local executor. Conda environments under `~/.conda/envs/` include `sci3_py2`, `sc_env`, `sc_env_r` and `fastqc_env`. SingleR also uses `scrapper` from `sce_r`.
-- The resource directory defaults to `~/.local/share/scwps-viafoundry`. Set `SCWPS_HOME` to override it. Its `full/` directory contains the trusted barcode lists, two pickle2 lookups, the combined barcode table and a validation manifest. Its `qc/` directory provides MultiQC, RSeQC, Picard and `day1.rds`.
-- FASTQ processing uses the server's adapted scripts in `legacy/` under that directory. These are `rm_dup_barcode_UMI_no_mismatch.py`, `rm_dup_barcode_UMI.py`, `sam_split.py`, `sciRNAseq_count_celegans.py` and `matrix.R`. Matrix input skips these steps.
-- The WS298 reference, ribosomal gene list and WormBase mappings are under `/data/resource/`.
+- Docker runs the local image `scwps-local/runtime:1.3.0-r1` as the submitting user with network access disabled. It contains the processing scripts, Python and R environments, and QC software. The image is installed on this server and never pulled during a run.
+- Accounts without write access to the local Docker socket automatically run the same image files under Bubblewrap. The launcher at `/data/resource/files/scwps-v1.3.0/launch` mounts the software read-only. Users can keep their existing group memberships and do not need personal Conda environments.
+- The shared resource directory defaults to `/data/resource/files/scwps-v1.3.0`. It provides the validated barcode lists, precomputed lookups and manifest under `full/`, and the SingleR reference under `qc/`. The WS298 index, annotation, ribosomal gene list and WormBase mappings are under `/data/resource/`.
+- Operators can set `SCWPS_ENGINE` to `auto` (default), `docker` or `bwrap` for diagnostics. `SCWPS_HOME` selects a compatible shared resource directory for barcodes and QC references. Keep the matching image, launcher and extracted filesystem installed together.
 
 ## Command line and testing
 
@@ -85,7 +89,7 @@ bash /path/to/scwps-viafoundry/run-local.sh --reads /data/run/fastq \
 
 The [examples](examples) directory includes parameter files for standard QC, full QC and matrix input. Version 1.2 uses conventional capitalization in the form and parameter keys. Previous command-line and parameter file spellings such as `read1`, `read2`, `rt_barcode`, `qc_mode`, `umi_cutoffs` and `star_threads` remain supported. Use one spelling per parameter.
 
-Run the unit tests from the repository root.
+Maintainers can run the unit tests from the repository root in a development environment with the analysis dependencies installed.
 
 ```bash
 cache_dir=$(mktemp -d)

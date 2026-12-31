@@ -16,13 +16,13 @@ def settings() {
         if (!requested.containsKey(original)) requested[original] = requested[current]
     }
     def result = [launch_dir: launchDir.toString()]
-    def home = System.getenv('SCWPS_HOME') ?: (System.getenv('HOME') + '/.local/share/scwps-viafoundry')
+    def home = System.getenv('SCWPS_HOME') ?: '/data/resource/files/scwps-v1.3.0'
     result.runtime_dir = file(home, glob:false).toString()
     def limits = [clip3:[0,100], trim_quality:[0,40], min_length:[1,1000],
-                  star_threads:[1,64], star_max_mismatches:[0,100], star_multimap:[1,100],
+                  star_threads:[1,128], star_max_mismatches:[0,100], star_multimap:[1,100],
                   sort_threads:[1,16], mapq:[0,255], max_ribo_pct:[0,100],
                   umi_min:[0,999999999], analysis_workers:[1,16],
-                  mismatch:[0,2], cutoff:[1,1000000000], count_workers:[1,64]]
+                  mismatch:[0,2], cutoff:[1,1000000000], count_workers:[1,128]]
     limits.each { name, bounds ->
         def text = requested[name].toString()
         if (!text.isInteger() || !(text.toInteger() in bounds[0]..bounds[1]))
@@ -89,6 +89,7 @@ process CHECK_INPUTS {
     path checker
     path reader
     path barcodes
+    path source_files, stageAs:'sources/?????/*'
     path previous, stageAs:'previous.tsv'
 
     output:
@@ -101,6 +102,9 @@ process CHECK_INPUTS {
     """
     echo '${encoded}' | base64 -d > parameters.json
     {
+        for script in rm_dup_barcode_UMI_no_mismatch.py rm_dup_barcode_UMI.py sam_split.py sciRNAseq_count_celegans.py matrix.R; do
+            test -r "/opt/scwps/legacy/\$script" || { echo "Missing image script: \$script" >&2; exit 1; }
+        done
         for exe in python2 Rscript STAR cutadapt trim_galore samtools; do
             command -v "\$exe"
         done
@@ -238,8 +242,6 @@ process DEDUP {
     input:
     tuple val(sid), path(filtered)
     val mismatch
-    path exact_script
-    path edit_script
 
     output:
     tuple val(sid), path("${sid}.sam"), emit: sam
@@ -248,8 +250,8 @@ process DEDUP {
 
     script:
     """
-    python2 ${exact_script} '${filtered}' '${sid}.exact.sam' 0
-    python2 ${edit_script} '${sid}.exact.sam' '${sid}.sam' ${mismatch}
+    python2 /opt/scwps/legacy/rm_dup_barcode_UMI_no_mismatch.py '${filtered}' '${sid}.exact.sam' 0
+    python2 /opt/scwps/legacy/rm_dup_barcode_UMI.py '${sid}.exact.sam' '${sid}.sam' ${mismatch}
     """
 }
 
@@ -260,7 +262,6 @@ process SPLIT_CELLS {
     tuple val(sid), path(sam)
     path barcodes
     val cutoff
-    path splitter
 
     output:
     path "${sid}.cells", emit: cells
@@ -271,7 +272,7 @@ process SPLIT_CELLS {
     script:
     """
     mkdir '${sid}.cells'
-    python2 ${splitter} '${sam}' barcodes/combined_2_bc.txt '${sid}.cells' ${cutoff}
+    python2 /opt/scwps/legacy/sam_split.py '${sam}' barcodes/combined_2_bc.txt '${sid}.cells' ${cutoff}
     mv '${sid}.cells/'*.txt '${sid}.cells/'*.png .
     """
 }
@@ -289,7 +290,6 @@ process HTSEQ_COUNT {
     path lists
     path gtf, stageAs:'genes.gtf.gz'
     val workers
-    path counter
     path aggregate
 
     output:
@@ -302,7 +302,7 @@ process HTSEQ_COUNT {
     mkdir per_cell
     "\$PY3" aggregate.py collect
     cp barcode_samples.txt All_samples.txt
-    python2 ${counter} genes.gtf.gz per_cell barcode_samples.txt ${workers} > count.log
+    python2 /opt/scwps/legacy/sciRNAseq_count_celegans.py genes.gtf.gz per_cell barcode_samples.txt ${workers} > count.log
     "\$PY3" aggregate.py combine
     """
 }
@@ -333,7 +333,7 @@ process MATRICES_QC {
     script:
     """
     "\$PY3" stats.py
-    Rscript --vanilla matrix.R
+    Rscript --vanilla /opt/scwps/legacy/matrix.R
     "\$PY3" matrix.py
     "\$PY3" qc.py --cutoff ${cutoff} --mapq ${mapq} --stats stats
     mv output/report/QC_pipeline_steps_readable .
@@ -343,14 +343,6 @@ process MATRICES_QC {
 workflow {
     opt = settings()
     code = file("${projectDir}/scripts")
-    legacy = file("${opt.runtime_dir}/legacy", glob:false)
-    if (!opt.matrix_input) {
-        ['rm_dup_barcode_UMI_no_mismatch.py', 'rm_dup_barcode_UMI.py', 'sam_split.py',
-         'sciRNAseq_count_celegans.py', 'matrix.R'].each { name ->
-            if (!java.nio.file.Files.isReadable(legacy.resolve(name)))
-                error "Missing server-side script: ${legacy.resolve(name)}. Check SCWPS_HOME and the execution account."
-        }
-    }
     outputRoot = file(params.outdir, glob:false)
     if (!workflow.resume && ['input/parameters.json','input/barcodes','output/report','matrices','downstream'].any { outputRoot.resolve(it).exists() })
         error 'Existing scWPS results. Use a fresh output directory or -resume for this run.'
@@ -374,9 +366,24 @@ workflow {
         rt = opt.rt_barcode ? file(opt.rt_barcode, glob:false, checkIfExists:true) : full.resolve('RT_2_bc.txt')
         lig = opt.ligation_barcode ? file(opt.ligation_barcode, glob:false, checkIfExists:true) : full.resolve('ligation_1_bc.txt')
         whitelist = BARCODES(rt, lig, code.resolve('barcodes.py'), full)
+        // Register the reads and references as inputs so the runtime can inspect
+        // original paths during preflight. Nextflow stages links, never raw copies.
+        def targets = [file(opt.star_index, glob:false), file(opt.gtf, glob:false)]
+        if (opt.reads) {
+            def literal = file(opt.reads, glob:false)
+            if (literal.isDirectory()) {
+                targets.add(literal)
+                literal.eachFile { f -> if (java.nio.file.Files.isSymbolicLink(f)) targets.add(f.toRealPath()) }
+            } else {
+                targets.addAll(files(opt.reads, checkIfExists:true))
+            }
+        } else {
+            targets.addAll([file(opt.read1, glob:false), file(opt.read2, glob:false)])
+        }
+        def inspectFiles = targets.collectMany { f -> [f,f.toRealPath()] }.unique()
         oldList = outputRoot.resolve('input/fastqs.tsv')
         CHECK_INPUTS(encoded, opt.qc_mode, code.resolve('preflight.py'), code.resolve('attach.py'), whitelist,
-                     workflow.resume && oldList.exists() ? oldList : [])
+                     inspectFiles, workflow.resume && oldList.exists() ? oldList : [])
     }
     if (!opt.check_only && !opt.matrix_input) {
         pairs = CHECK_INPUTS.out.reads.splitCsv(header:true, sep:'\t')
@@ -388,16 +395,16 @@ workflow {
         MAP_STAR(TRIM.out.trimmed, file(opt.star_index, glob:false), opt.star_threads,
                  opt.star_max_mismatches, opt.star_multimap, opt.star_order)
         filtered = FILTER_SORT(MAP_STAR.out.sam, opt.mapq, opt.sort_threads)
-        DEDUP(filtered, opt.mismatch, legacy.resolve('rm_dup_barcode_UMI_no_mismatch.py'), legacy.resolve('rm_dup_barcode_UMI.py'))
-        SPLIT_CELLS(DEDUP.out.sam, whitelist, opt.cutoff, legacy.resolve('sam_split.py'))
+        DEDUP(filtered, opt.mismatch)
+        SPLIT_CELLS(DEDUP.out.sam, whitelist, opt.cutoff)
         HTSEQ_COUNT(SPLIT_CELLS.out.cells.collect(sort:true), SPLIT_CELLS.out.lists.collect(sort:true),
-                    file(opt.gtf, glob:false), opt.count_workers, legacy.resolve('sciRNAseq_count_celegans.py'),
+                    file(opt.gtf, glob:false), opt.count_workers,
                     code.resolve('aggregate.py'))
         metrics = ATTACH.out.stats.mix(DEDUP.out.exact, DEDUP.out.edit).collect(sort:true)
         MATRICES_QC(HTSEQ_COUNT.out.counts, CHECK_INPUTS.out.samples,
                     TRIM.out.report.collect(sort:true), MAP_STAR.out.report.collect(sort:true),
                     SPLIT_CELLS.out.dist.collect(sort:true), metrics, opt.cutoff, opt.mapq,
-                    [legacy.resolve('matrix.R'), code.resolve('matrix.py'),
+                    [code.resolve('matrix.py'),
                      code.resolve('stats.py'), code.resolve('qc.py')])
         STEP_TABLE(MATRICES_QC.out.steps, code.resolve('reporting.py'))
         if (opt.qc_mode != 'legacy') {

@@ -50,7 +50,7 @@
       "title": "Alignment and Filtering",
       "type": "object",
       "properties": {
-        "STAR_threads": {"type":"integer","minimum":1,"maximum":64,"default":16,"title":"STAR Threads","description":"Set the number of STAR alignment threads per PCR sample."},
+        "STAR_threads": {"type":"integer","minimum":1,"maximum":128,"default":64,"title":"STAR Threads","description":"Set 1 to 128 threads per PCR sample. The default is 64. Up to two STAR tasks can run concurrently when enough CPUs are available."},
         "STAR_max_mismatches": {"type":"integer","minimum":0,"maximum":100,"default":10,"title":"STAR Maximum Mismatches","description":"Set the maximum mismatches per alignment (outFilterMismatchNmax). STAR also applies its mismatch fraction filters."},
         "STAR_multimap": {"type":"integer","minimum":1,"maximum":100,"default":10,"title":"STAR Maximum Mapping Locations","description":"Discard reads that map to more than this many locations (outFilterMultimapNmax). The MAPQ filter applies after alignment."},
         "STAR_order": {"type":"string","enum":["Paired","PairedKeepInputOrder"],"default":"Paired","title":"STAR Output Order","description":"Paired matches the original workflow. With multiple threads, read order can affect which read survives deduplication. Choose PairedKeepInputOrder to preserve input order."},
@@ -64,7 +64,7 @@
       "properties": {
         "mismatch": {"type":"integer","minimum":0,"maximum":2,"default":1,"title":"Maximum Barcode and UMI Edit Distance","description":"At each genomic start position, merge duplicates within this edit distance across the combined barcode and UMI. Set to 0 for exact matches only."},
         "cutoff": {"type":"integer","minimum":1,"maximum":1000000000,"default":100,"title":"Minimum Deduplicated Reads per Cell","description":"Count genes only for cells with at least this many deduplicated reads. This filter runs before gene assignment and UMI filtering."},
-        "count_workers": {"type":"integer","minimum":1,"maximum":64,"default":16,"title":"Gene Counting Workers","description":"Set the number of parallel processes for HTSeq gene counting."}
+        "count_workers": {"type":"integer","minimum":1,"maximum":128,"default":128,"title":"Gene Counting Workers","description":"Set 1 to 128 workers for the single HTSeq task across all PCR samples. The default is 128. Lower this value if your execution profile provides fewer CPUs."}
       }
     },
     "reference": {

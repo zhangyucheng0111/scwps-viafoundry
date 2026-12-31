@@ -67,6 +67,19 @@ class InputTests(unittest.TestCase):
             else:
                 self.assertEqual(lines[key], "null")
 
+    def test_cpu_defaults_and_limits(self):
+        groups = json.loads((ROOT / 'nextflow_schema.json').read_text())['definitions']
+        props = {k: v for group in groups.values() for k, v in group['properties'].items()}
+        workflow = (ROOT / 'main.nf').read_text()
+        bounds = re.findall(r'(\w+)\s*:\s*\[\s*(\d+)\s*,\s*(\d+)\s*\]', workflow)
+        limits = {name: (int(low), int(high)) for name, low, high in bounds}
+        for key, default in [('STAR_threads', 64), ('count_workers', 128)]:
+            with self.subTest(parameter=key):
+                field = props[key]
+                self.assertEqual(field['default'], default)
+                self.assertEqual((field['minimum'], field['maximum']), (1, 128))
+                self.assertEqual(limits[key.lower()], (1, 128))
+
     def test_form_labels_and_examples(self):
         schema = json.loads((ROOT / 'nextflow_schema.json').read_text())
         groups = schema['definitions']
